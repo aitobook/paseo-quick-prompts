@@ -12,7 +12,6 @@ import {
   ComposerPill,
   Icon,
   ScrollView,
-  SettingsAction,
   SettingsCard,
   SettingsSection,
   SettingsSwitch,
@@ -529,9 +528,25 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
             value={useLastModel}
             onValueChange={setUseLastModel}
           />
-          <SettingsAction label={t("resetLabel")} actionLabel={t("resetDefault")} onPress={handleReset} />
         </SettingsCard>
       </SettingsSection>
+
+      <View style={{ flexDirection: "row" }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={handleReset}
+          style={({ pressed }) => ({
+            paddingVertical: 8,
+            paddingHorizontal: 14,
+            borderRadius: 8,
+            backgroundColor: pressed ? theme.colors.surface2 : theme.colors.surface1,
+          })}
+        >
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 12 }}>
+            {t("resetDefault")}
+          </Text>
+        </Pressable>
+      </View>
     </ScrollView>
   );
 }
