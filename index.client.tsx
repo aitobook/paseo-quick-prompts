@@ -5,12 +5,14 @@ import {
   type PluginSurfaceProps,
   usePaseo,
   useSettings,
+  useTranslation,
 } from "@getpaseo/plugin/client";
 import { ComposerPill } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { messages } from "./client/i18n";
 import {
-  DEFAULT_QUICK_PROMPTS_TEXT,
+  getDefaultPromptsText,
   parseQuickPrompts,
   quickPromptsSettings,
 } from "./shared/prompts";
@@ -21,8 +23,14 @@ function QuickPromptsPopover({
   close,
 }: PluginComposerPillPopoverProps & { close?: () => void }) {
   const paseo = usePaseo();
+  const { locale, t } = useTranslation(messages);
   const settings = useSettings(quickPromptsSettings);
-  const prompts = parseQuickPrompts(settings.status === "ready" ? settings.values.promptsText : undefined);
+  const continueLabel = t("continueLabel");
+  const prompts = parseQuickPrompts(
+    settings.status === "ready" ? settings.values.promptsText : undefined,
+    locale,
+    continueLabel,
+  );
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,7 +57,7 @@ function QuickPromptsPopover({
           marginBottom: 4,
         }}
       >
-        快捷回复
+        {t("popoverTitle")}
       </Text>
       <ScrollView style={{ maxHeight: 280 }}>
         <View style={{ gap: 6 }}>
@@ -83,7 +91,7 @@ function QuickPromptsPopover({
       <Pressable
         accessibilityRole="button"
         disabled={sending !== null}
-        onPress={() => void sendPrompt("继续")}
+        onPress={() => void sendPrompt(continueLabel)}
         style={{
           marginTop: 4,
           paddingVertical: 8,
@@ -91,7 +99,7 @@ function QuickPromptsPopover({
           borderRadius: 6,
           backgroundColor: theme.colors.surface2,
           alignItems: "center",
-          opacity: sending === "继续" ? 0.6 : 1,
+          opacity: sending === continueLabel ? 0.6 : 1,
         }}
       >
         <Text
@@ -101,7 +109,7 @@ function QuickPromptsPopover({
             fontWeight: "600",
           }}
         >
-          继续
+          {continueLabel}
         </Text>
       </Pressable>
       {error ? (
@@ -120,21 +128,28 @@ function QuickPromptsPopover({
 }
 
 function QuickPromptsPill({ openPopover }: PluginComposerPillItemProps) {
+  const { t } = useTranslation(messages);
   return (
     <ComposerPill
       icon="Zap"
-      label="快捷回复"
+      label={t("pillLabel")}
       onPress={() => openPopover(QuickPromptsPopover)}
     />
   );
 }
 
 function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
+  const { locale, t } = useTranslation(messages);
   const settings = useSettings(quickPromptsSettings);
-  const [draft, setDraft] = useState(
-    settings.status === "ready" ? settings.values.promptsText : DEFAULT_QUICK_PROMPTS_TEXT
-  );
+  const readyText = settings.status === "ready" ? settings.values.promptsText : "";
+  const [draft, setDraft] = useState(readyText || getDefaultPromptsText(locale));
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (settings.status === "ready") {
+      setDraft(readyText || getDefaultPromptsText(locale));
+    }
+  }, [settings.status, readyText, locale]);
 
   const handleSave = async () => {
     if (settings.status !== "ready") return;
@@ -159,7 +174,7 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           fontWeight: "600",
         }}
       >
-        自定义快捷回复
+        {t("settingsTitle")}
       </Text>
       <Text
         style={{
@@ -167,7 +182,7 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           fontSize: theme.fontSize?.sm ?? 12,
         }}
       >
-        每行一条（也支持逗号分隔），最多显示 8 条；底部固定附带「继续」。
+        {t("settingsHint")}
       </Text>
       <TextInput
         multiline
@@ -195,12 +210,12 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           }}
         >
           <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>
-            {saved ? "已保存" : "保存"}
+            {saved ? t("saved") : t("save")}
           </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={() => setDraft(DEFAULT_QUICK_PROMPTS_TEXT)}
+          onPress={() => setDraft(getDefaultPromptsText(locale))}
           style={{
             paddingVertical: 8,
             paddingHorizontal: 16,
@@ -208,7 +223,7 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
             backgroundColor: theme.colors.surface1,
           }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted }}>恢复默认</Text>
+          <Text style={{ color: theme.colors.foregroundMuted }}>{t("resetDefault")}</Text>
         </Pressable>
       </View>
     </View>
@@ -218,17 +233,19 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
 export default function contribute(client: PluginClientContext) {
   const stopPill = client.addComposerPillItem({
     id: "quick-prompts",
-    title: "快捷回复",
+    title: messages.message("pillLabel"),
     Component: QuickPromptsPill,
   });
+
   const stopSettings = client.addSettingsScreen({
     id: "quick-prompts-settings",
-    title: "快捷回复",
+    title: messages.message("settingsTabTitle"),
     icon: "Zap",
     Component: QuickPromptsSettingsScreen,
   });
+
   return () => {
-    stopSettings();
     stopPill();
+    stopSettings();
   };
 }

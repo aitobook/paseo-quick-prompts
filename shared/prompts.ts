@@ -1,7 +1,7 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
-export const DEFAULT_QUICK_PROMPTS = [
+export const DEFAULT_QUICK_PROMPTS_ZH = [
   "提交代码",
   "提交代码并推送",
   "总结当前进度",
@@ -9,15 +9,34 @@ export const DEFAULT_QUICK_PROMPTS = [
   "更新 wiki",
 ] as const;
 
-export const DEFAULT_QUICK_PROMPTS_TEXT = DEFAULT_QUICK_PROMPTS.join("\n");
+export const DEFAULT_QUICK_PROMPTS_EN = [
+  "Commit changes",
+  "Commit and push",
+  "Summarize current progress",
+  "Check and fix issues",
+  "Update wiki",
+] as const;
 
-export function parseQuickPrompts(raw: string | undefined): string[] {
-  const source = raw?.trim() ? raw : DEFAULT_QUICK_PROMPTS_TEXT;
+export function isChineseLocale(locale?: string): boolean {
+  return Boolean(locale && locale.toLowerCase().startsWith("zh"));
+}
+
+export function getDefaultPrompts(locale?: string): string[] {
+  return isChineseLocale(locale) ? [...DEFAULT_QUICK_PROMPTS_ZH] : [...DEFAULT_QUICK_PROMPTS_EN];
+}
+
+export function getDefaultPromptsText(locale?: string): string {
+  return getDefaultPrompts(locale).join("\n");
+}
+
+export function parseQuickPrompts(raw: string | undefined, locale?: string, continueLabel = "继续"): string[] {
+  const defaults = getDefaultPrompts(locale);
+  const source = raw?.trim() ? raw : defaults.join("\n");
   const items = source
     .split(/[\n,，]+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 0 && s !== "继续");
-  return items.length > 0 ? items.slice(0, 8) : [...DEFAULT_QUICK_PROMPTS];
+    .filter((s) => s.length > 0 && s !== continueLabel);
+  return items.length > 0 ? items.slice(0, 8) : defaults;
 }
 
 export const quickPromptsSettings = defineSettings({
@@ -25,6 +44,6 @@ export const quickPromptsSettings = defineSettings({
   scope: "host",
   version: 1,
   schema: z.object({
-    promptsText: z.string().default(DEFAULT_QUICK_PROMPTS_TEXT),
+    promptsText: z.string().default(""),
   }),
 });
