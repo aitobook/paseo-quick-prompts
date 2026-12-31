@@ -39,11 +39,14 @@ export function parseQuickPrompts(raw: string | undefined, locale?: string, cont
   return items.length > 0 ? items : defaults;
 }
 
+export type ModelMode = "current" | "lastUsed";
+
 export const quickPromptsSettings = defineSettings({
   id: "quick-prompts",
   scope: "host",
   version: 1,
   schema: z.object({
     promptsText: z.string().default(""),
+    modelMode: z.enum(["current", "lastUsed"]).default("current"),
   }),
 });

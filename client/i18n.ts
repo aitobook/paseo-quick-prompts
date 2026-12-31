@@ -15,6 +15,9 @@ export const messages = defineTranslations({
       pageUp: "↑ Up",
       pageDown: "↓ Down",
       settings: "Settings",
+      modelModeLabel: "Model for quick replies",
+      modelModeCurrent: "Current selected model (default)",
+      modelModeLastUsed: "Last used model",
     },
     "zh-CN": {
       pillLabel: "快捷回复",
@@ -29,6 +32,9 @@ export const messages = defineTranslations({
       pageUp: "↑ 上翻",
       pageDown: "↓ 下翻",
       settings: "设置",
+      modelModeLabel: "发送时使用的模型",
+      modelModeCurrent: "当前设置的模型（默认）",
+      modelModeLastUsed: "最后使用的模型",
     },
   },
 });

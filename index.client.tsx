@@ -19,6 +19,7 @@ import {
 } from "./shared/prompts";
 
 const historyIndexByAgent = new Map<string, number>();
+const lastUsedModelByAgent = new Map<string, string>();
 
 function QuickPromptsPopover({
   theme,
@@ -96,7 +97,20 @@ function QuickPromptsPopover({
     setSending(text);
     setError(null);
     try {
+      const modelMode = settings.status === "ready" ? settings.values.modelMode : "current";
+      const currentModel = composer?.agent.model ?? null;
+      if (modelMode === "lastUsed") {
+        const lastModel = lastUsedModelByAgent.get(agentId);
+        if (lastModel && lastModel !== currentModel && composer) {
+          await composer.setModel(lastModel);
+        }
+      } else if (currentModel) {
+        lastUsedModelByAgent.set(agentId, currentModel);
+      }
       await paseo.agents.ref(agentId).send(text, { activeTurnBehavior: "queue" });
+      if (currentModel && modelMode === "current") {
+        lastUsedModelByAgent.set(agentId, currentModel);
+      }
       close?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -265,18 +279,21 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const { locale, t } = useTranslation(messages);
   const settings = useSettings(quickPromptsSettings);
   const readyText = settings.status === "ready" ? settings.values.promptsText : "";
+  const readyModelMode = settings.status === "ready" ? settings.values.modelMode : "current";
   const [draft, setDraft] = useState(readyText || getDefaultPromptsText(locale));
+  const [modelMode, setModelMode] = useState<"current" | "lastUsed">(readyModelMode);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     if (settings.status === "ready") {
       setDraft(readyText || getDefaultPromptsText(locale));
+      setModelMode(readyModelMode);
     }
-  }, [settings.status, readyText, locale]);
+  }, [settings.status, readyText, readyModelMode, locale]);
 
   const handleSave = async () => {
     if (settings.status !== "ready") return;
-    await settings.save({ promptsText: draft }, settings.revision);
+    await settings.save({ promptsText: draft, modelMode }, settings.revision);
     setSaved(true);
     setTimeout(() => setSaved(false), 1500);
   };
@@ -321,6 +338,56 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           textAlignVertical: "top",
         }}
       />
+      <Text
+        style={{
+          color: theme.colors.foreground,
+          fontSize: theme.fontSize?.base ?? 14,
+          fontWeight: "600",
+          marginTop: 4,
+        }}
+      >
+        {t("modelModeLabel")}
+      </Text>
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setModelMode("current")}
+          style={{
+            paddingVertical: 8,
+            paddingHorizontal: 12,
+            borderRadius: 6,
+            backgroundColor: modelMode === "current" ? theme.colors.surface2 : theme.colors.surface1,
+          }}
+        >
+          <Text
+            style={{
+              color: modelMode === "current" ? theme.colors.foreground : theme.colors.foregroundMuted,
+              fontWeight: modelMode === "current" ? "600" : "400",
+            }}
+          >
+            {t("modelModeCurrent")}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setModelMode("lastUsed")}
+          style={{
+            paddingVertical: 8,
+            paddingHorizontal: 12,
+            borderRadius: 6,
+            backgroundColor: modelMode === "lastUsed" ? theme.colors.surface2 : theme.colors.surface1,
+          }}
+        >
+          <Text
+            style={{
+              color: modelMode === "lastUsed" ? theme.colors.foreground : theme.colors.foregroundMuted,
+              fontWeight: modelMode === "lastUsed" ? "600" : "400",
+            }}
+          >
+            {t("modelModeLastUsed")}
+          </Text>
+        </Pressable>
+      </View>
       <View style={{ flexDirection: "row", gap: 10 }}>
         <Pressable
           accessibilityRole="button"
