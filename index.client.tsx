@@ -20,8 +20,9 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { messages } from "./client/i18n";
 import {
-  getDefaultPromptsText,
-  parseQuickPrompts,
+  getDefaultPromptItems,
+  parseLegacyPromptsText,
+  type PromptItem,
   quickPromptsSettings,
 } from "./shared/prompts";
 
@@ -116,11 +117,12 @@ function QuickPromptsPopover({
   const composers = useComposers({ agentId: agentId ?? "" });
   const composer = composers[0];
   const continueLabel = t("continueLabel");
-  const { items: prompts, showHistoryNav } = parseQuickPrompts(
-    settings.status === "ready" ? settings.values.promptsText : undefined,
-    locale,
-    continueLabel,
-  );
+  const allItems =
+    settings.status === "ready"
+      ? (settings.values.items ?? parseLegacyPromptsText(settings.values.promptsText, locale))
+      : getDefaultPromptItems(locale);
+  const prompts = allItems.filter((item) => !item.hidden && item.label.trim().length > 0);
+  const showHistoryNav = settings.status === "ready" ? settings.values.showHistoryNav : true;
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
@@ -429,62 +431,99 @@ function QuickPromptsPopover({
 function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const { locale, t } = useTranslation(messages);
   const settings = useSettings(quickPromptsSettings);
-  const readyText = settings.status === "ready" ? settings.values.promptsText : "";
+  const readyItems =
+    settings.status === "ready"
+      ? (settings.values.items ?? parseLegacyPromptsText(settings.values.promptsText, locale))
+      : getDefaultPromptItems(locale);
   const readyModelMode = settings.status === "ready" ? settings.values.modelMode : "current";
+  const readyShowHistoryNav = settings.status === "ready" ? settings.values.showHistoryNav : true;
   const readyRevision = settings.status === "ready" ? settings.revision : null;
-  const [draft, setDraft] = useState(readyText || getDefaultPromptsText(locale));
+
+  const [items, setItems] = useState<PromptItem[]>(readyItems);
   const [useLastModel, setUseLastModel] = useState(readyModelMode === "lastUsed");
+  const [showHistoryNav, setShowHistoryNav] = useState(readyShowHistoryNav);
   const [justSaved, setJustSaved] = useState(false);
   const revisionRef = useRef<string | null>(null);
+  const initializedRef = useRef(false);
 
   useEffect(() => {
-    if (readyRevision !== null) {
+    if (readyRevision !== null && !initializedRef.current) {
+      initializedRef.current = true;
       revisionRef.current = readyRevision;
-      setDraft(readyText || getDefaultPromptsText(locale));
+      setItems(readyItems);
       setUseLastModel(readyModelMode === "lastUsed");
+      setShowHistoryNav(readyShowHistoryNav);
+    } else if (readyRevision !== null) {
+      revisionRef.current = readyRevision;
     }
-  }, [readyRevision, readyText, readyModelMode, locale]);
+  }, [readyRevision]);
+
+  const persist = (nextItems: PromptItem[], nextLastModel: boolean, nextShowHistory: boolean) => {
+    if (revisionRef.current === null) return;
+    void settings
+      .save(
+        {
+          items: nextItems,
+          promptsText: "",
+          modelMode: nextLastModel ? "lastUsed" : "current",
+          showHistoryNav: nextShowHistory,
+        },
+        revisionRef.current,
+      )
+      .then((ok) => {
+        if (ok) {
+          setJustSaved(true);
+          setTimeout(() => setJustSaved(false), 1200);
+        }
+      });
+  };
 
   useEffect(() => {
-    if (settings.status !== "ready") return;
-    const nextMode = useLastModel ? "lastUsed" : "current";
-    if (draft === (readyText || getDefaultPromptsText(locale)) && nextMode === readyModelMode) {
-      return;
-    }
+    if (!initializedRef.current) return;
     const timer = setTimeout(() => {
-      if (revisionRef.current !== null) {
-        void settings
-          .save({ promptsText: draft, modelMode: nextMode }, revisionRef.current)
-          .then((ok) => {
-            if (ok) {
-              setJustSaved(true);
-              setTimeout(() => setJustSaved(false), 1200);
-            }
-          });
-      }
+      persist(items, useLastModel, showHistoryNav);
     }, 400);
     return () => clearTimeout(timer);
-  }, [draft, useLastModel, settings.status, readyText, readyModelMode, locale]);
+  }, [items, useLastModel, showHistoryNav]);
+
+  const updateItem = (id: string, patch: Partial<PromptItem>) => {
+    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+  };
+
+  const moveItem = (index: number, delta: -1 | 1) => {
+    const target = index + delta;
+    if (target < 0 || target >= items.length) return;
+    setItems((prev) => {
+      const next = [...prev];
+      const [moved] = next.splice(index, 1);
+      next.splice(target, 0, moved);
+      return next;
+    });
+  };
+
+  const removeItem = (id: string) => {
+    setItems((prev) => prev.filter((it) => it.id !== id));
+  };
+
+  const addItem = () => {
+    setItems((prev) => [
+      ...prev,
+      { id: `item-${Date.now()}-${prev.length}`, label: "", content: "" },
+    ]);
+  };
 
   const handleReset = () => {
-    const def = getDefaultPromptsText(locale);
-    setDraft(def);
+    const def = getDefaultPromptItems(locale);
+    setItems(def);
     setUseLastModel(false);
-    if (settings.status === "ready") {
-      void settings.save({ promptsText: def, modelMode: "current" }, settings.revision);
-    }
+    setShowHistoryNav(true);
+    persist(def, false, true);
   };
 
   return (
     <ScrollView
-      style={{
-        flex: 1,
-        backgroundColor: theme.colors.surface0,
-      }}
-      contentContainerStyle={{
-        padding: layout.compact ? 16 : 24,
-        gap: 20,
-      }}
+      style={{ flex: 1, backgroundColor: theme.colors.surface0 }}
+      contentContainerStyle={{ padding: layout.compact ? 16 : 24, gap: 20 }}
     >
       <SettingsSection
         title={t("settingsTitle")}
@@ -500,25 +539,124 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           style={{
             color: theme.colors.foregroundMuted,
             fontSize: theme.fontSize?.sm ?? 12,
-            marginBottom: 8,
+            marginBottom: 10,
           }}
         >
           {t("settingsHint")}
         </Text>
-        <SettingsCard>
-          <TextInput
-            multiline
-            value={draft}
-            onChangeText={setDraft}
-            style={{
-              minHeight: 160,
-              padding: 12,
-              color: theme.colors.foreground,
-              fontSize: theme.fontSize?.base ?? 14,
-              textAlignVertical: "top",
-            }}
-          />
-        </SettingsCard>
+        <View style={{ gap: 10 }}>
+          {items.map((item, idx) => (
+            <View
+              key={item.id}
+              style={{
+                backgroundColor: theme.colors.surface1,
+                borderWidth: 1,
+                borderColor: theme.colors.border,
+                borderRadius: 12,
+                padding: 12,
+                gap: 8,
+                opacity: item.hidden ? 0.55 : 1,
+              }}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <TextInput
+                  value={item.label}
+                  onChangeText={(text) => updateItem(item.id, { label: text })}
+                  placeholder={t("titlePlaceholder")}
+                  placeholderTextColor={theme.colors.foregroundMuted}
+                  style={{
+                    flex: 1,
+                    color: theme.colors.foreground,
+                    fontSize: theme.fontSize?.base ?? 14,
+                    fontWeight: "600",
+                    paddingVertical: 4,
+                    paddingHorizontal: 6,
+                    backgroundColor: theme.colors.surface0,
+                    borderRadius: 6,
+                  }}
+                />
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={idx === 0}
+                  onPress={() => moveItem(idx, -1)}
+                  style={{ padding: 6, opacity: idx === 0 ? 0.3 : 1 }}
+                >
+                  <Icon name="ArrowUp" size={14} color={theme.colors.foregroundMuted} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={idx === items.length - 1}
+                  onPress={() => moveItem(idx, 1)}
+                  style={{ padding: 6, opacity: idx === items.length - 1 ? 0.3 : 1 }}
+                >
+                  <Icon name="ArrowDown" size={14} color={theme.colors.foregroundMuted} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => updateItem(item.id, { hidden: !item.hidden })}
+                  style={{ padding: 6 }}
+                >
+                  <Icon
+                    name={item.hidden ? "EyeOff" : "Eye"}
+                    size={14}
+                    color={theme.colors.foregroundMuted}
+                  />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => removeItem(item.id)}
+                  style={{ padding: 6 }}
+                >
+                  <Icon name="Trash2" size={14} color={theme.colors.statusDanger} />
+                </Pressable>
+              </View>
+              <TextInput
+                multiline
+                value={item.content === item.label ? "" : item.content}
+                onChangeText={(text) => updateItem(item.id, { content: text || item.label })}
+                placeholder={t("contentPlaceholder")}
+                placeholderTextColor={theme.colors.foregroundMuted}
+                style={{
+                  minHeight: 56,
+                  maxHeight: 160,
+                  padding: 8,
+                  borderRadius: 8,
+                  backgroundColor: theme.colors.surface0,
+                  color: theme.colors.foreground,
+                  fontSize: theme.fontSize?.sm ?? 12,
+                  textAlignVertical: "top",
+                }}
+              />
+            </View>
+          ))}
+          <Pressable
+            accessibilityRole="button"
+            onPress={addItem}
+            style={({ pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 6,
+              paddingVertical: 10,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderStyle: "dashed",
+              borderColor: theme.colors.border,
+              backgroundColor: pressed ? theme.colors.surface1 : "transparent",
+            })}
+          >
+            <Icon name="Plus" size={15} color={theme.colors.accent} />
+            <Text
+              style={{
+                color: theme.colors.accent,
+                fontSize: theme.fontSize?.base ?? 14,
+                fontWeight: "500",
+              }}
+            >
+              {t("addPrompt")}
+            </Text>
+          </Pressable>
+        </View>
       </SettingsSection>
 
       <SettingsSection title={t("behaviorSectionTitle")}>
@@ -527,6 +665,11 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
             label={t("useLastModelLabel")}
             value={useLastModel}
             onValueChange={setUseLastModel}
+          />
+          <SettingsSwitch
+            label={t("showHistoryNavLabel")}
+            value={showHistoryNav}
+            onValueChange={setShowHistoryNav}
           />
         </SettingsCard>
       </SettingsSection>

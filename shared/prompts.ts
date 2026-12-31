@@ -1,93 +1,74 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
-export const DEFAULT_QUICK_PROMPTS_ZH = [
-  "提交代码",
-  "提交代码并推送",
-  "总结当前进度",
-  "检查并修复问题",
-  "更新 wiki",
-  "@history",
-] as const;
+export const promptItemSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  content: z.string(),
+  hidden: z.boolean().optional(),
+});
 
-export const DEFAULT_QUICK_PROMPTS_EN = [
-  "Commit changes",
-  "Commit and push",
-  "Summarize current progress",
-  "Check and fix issues",
-  "Update wiki",
-  "@history",
-] as const;
+export type PromptItem = z.infer<typeof promptItemSchema>;
+
+export const DEFAULT_QUICK_PROMPTS_ZH: PromptItem[] = [
+  { id: "1", label: "提交代码", content: "提交代码" },
+  { id: "2", label: "提交代码并推送", content: "提交代码并推送" },
+  { id: "3", label: "总结当前进度", content: "总结当前进度" },
+  { id: "4", label: "检查并修复问题", content: "检查并修复问题" },
+  { id: "5", label: "更新 wiki", content: "更新 wiki" },
+];
+
+export const DEFAULT_QUICK_PROMPTS_EN: PromptItem[] = [
+  { id: "1", label: "Commit changes", content: "Commit changes" },
+  { id: "2", label: "Commit and push", content: "Commit and push" },
+  { id: "3", label: "Summarize current progress", content: "Summarize current progress" },
+  { id: "4", label: "Check and fix issues", content: "Check and fix issues" },
+  { id: "5", label: "Update wiki", content: "Update wiki" },
+];
 
 export function isChineseLocale(locale?: string): boolean {
   return Boolean(locale && locale.toLowerCase().startsWith("zh"));
 }
 
-export function getDefaultPrompts(locale?: string): string[] {
-  return isChineseLocale(locale) ? [...DEFAULT_QUICK_PROMPTS_ZH] : [...DEFAULT_QUICK_PROMPTS_EN];
+export function getDefaultPromptItems(locale?: string): PromptItem[] {
+  return (isChineseLocale(locale) ? DEFAULT_QUICK_PROMPTS_ZH : DEFAULT_QUICK_PROMPTS_EN).map(
+    (item) => ({ ...item }),
+  );
 }
 
-export function getDefaultPromptsText(locale?: string): string {
-  return getDefaultPrompts(locale).join("\n");
-}
-
-export type QuickPromptEntry =
-  | { type: "prompt"; label: string; content: string }
-  | { type: "history" };
-
-export interface ParsedQuickPrompts {
-  items: { label: string; content: string }[];
-  showHistoryNav: boolean;
-}
-
-export function parseQuickPrompts(
-  raw: string | undefined,
-  locale?: string,
-  continueLabel = "继续",
-): ParsedQuickPrompts {
-  const defaults = getDefaultPrompts(locale);
-  const source = raw?.trim() ? raw : defaults.join("\n");
-  const lines = source
+export function parseLegacyPromptsText(raw: string | undefined, locale?: string): PromptItem[] {
+  if (!raw?.trim()) return getDefaultPromptItems(locale);
+  const lines = raw
     .split(/[\n,，]+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 0 && !s.startsWith("#") && !s.startsWith("//") && s !== continueLabel);
+    .filter((s) => s.length > 0 && s !== "@history");
 
-  let showHistoryNav = false;
-  const items: { label: string; content: string }[] = [];
-
-  for (const line of lines) {
-    if (line === "@history") {
-      showHistoryNav = true;
-      continue;
-    }
-    const pipeMatch = line.match(/[|｜]/);
+  const items: PromptItem[] = [];
+  lines.forEach((line, idx) => {
+    const hidden = line.startsWith("#") || line.startsWith("//");
+    const clean = hidden ? line.replace(/^(#|\/\/)\s*/, "").trim() : line;
+    if (!clean || clean === "@history") return;
+    const pipeMatch = clean.match(/[|｜]/);
     if (pipeMatch && pipeMatch.index !== undefined && pipeMatch.index > 0) {
-      const idx = pipeMatch.index;
-      const label = line.slice(0, idx).trim();
-      const content = line.slice(idx + 1).trim();
-      items.push({ label, content: content || label });
+      const i = pipeMatch.index;
+      const label = clean.slice(0, i).trim();
+      const content = clean.slice(i + 1).trim();
+      items.push({ id: `legacy-${idx}`, label, content: content || label, hidden });
     } else {
-      items.push({ label: line, content: line });
+      items.push({ id: `legacy-${idx}`, label: clean, content: clean, hidden });
     }
-  }
-
-  return {
-    items:
-      items.length > 0
-        ? items
-        : defaults.filter((d) => d !== "@history").map((d) => ({ label: d, content: d })),
-    showHistoryNav,
-  };
+  });
+  return items.length > 0 ? items : getDefaultPromptItems(locale);
 }
-
-export type ModelMode = "current" | "lastUsed";
 
 export const quickPromptsSettings = defineSettings({
   id: "quick-prompts",
   scope: "host",
   version: 1,
   schema: z.object({
+    items: z.array(promptItemSchema).optional(),
     promptsText: z.string().default(""),
     modelMode: z.enum(["current", "lastUsed"]).default("current"),
+    showHistoryNav: z.boolean().default(true),
   }),
 });
