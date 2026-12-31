@@ -8,8 +8,8 @@ import {
   useTranslation,
 } from "@getpaseo/plugin/client";
 import { ComposerPill } from "@getpaseo/plugin/client/ui";
-import { useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { messages } from "./client/i18n";
 import {
   getDefaultPromptsText,
@@ -34,8 +34,13 @@ function QuickPromptsPopover({
   );
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const scrollRef = useRef<ScrollView>(null);
-  const scrollYRef = useRef(0);
+  const [page, setPage] = useState(0);
+  const pageSize = 5;
+  const totalPages = Math.max(1, Math.ceil(prompts.length / pageSize));
+  const currentPage = Math.min(page, totalPages - 1);
+  const pageItems = prompts.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  const canPageUp = currentPage > 0;
+  const canPageDown = currentPage < totalPages - 1;
 
   const sendPrompt = async (text: string) => {
     if (!agentId || sending) return;
@@ -62,42 +67,33 @@ function QuickPromptsPopover({
       >
         {t("popoverTitle")}
       </Text>
-      <ScrollView
-        ref={scrollRef}
-        style={{ maxHeight: 220 }}
-        scrollEventThrottle={16}
-        onScroll={(e) => {
-          scrollYRef.current = e.nativeEvent.contentOffset.y;
-        }}
-      >
-        <View style={{ gap: 6 }}>
-          {prompts.map((item) => (
-            <Pressable
-              key={item}
-              accessibilityRole="button"
-              disabled={sending !== null}
-              onPress={() => void sendPrompt(item)}
+      <View style={{ gap: 6 }}>
+        {pageItems.map((item) => (
+          <Pressable
+            key={item}
+            accessibilityRole="button"
+            disabled={sending !== null}
+            onPress={() => void sendPrompt(item)}
+            style={{
+              paddingVertical: 8,
+              paddingHorizontal: 10,
+              borderRadius: 6,
+              backgroundColor: theme.colors.surface1,
+              opacity: sending === item ? 0.6 : 1,
+            }}
+          >
+            <Text
               style={{
-                paddingVertical: 8,
-                paddingHorizontal: 10,
-                borderRadius: 6,
-                backgroundColor: theme.colors.surface1,
-                opacity: sending === item ? 0.6 : 1,
+                color: theme.colors.foreground,
+                fontSize: theme.fontSize?.base ?? 14,
               }}
+              numberOfLines={1}
             >
-              <Text
-                style={{
-                  color: theme.colors.foreground,
-                  fontSize: theme.fontSize?.base ?? 14,
-                }}
-                numberOfLines={1}
-              >
-                {item}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
-      </ScrollView>
+              {item}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
       <View
         style={{
           flexDirection: "row",
@@ -111,14 +107,16 @@ function QuickPromptsPopover({
       >
         <Pressable
           accessibilityRole="button"
-          onPress={() => {
-            const nextY = Math.max(0, scrollYRef.current - 120);
-            scrollYRef.current = nextY;
-            scrollRef.current?.scrollTo({ y: nextY, animated: true });
-          }}
-          style={{ paddingVertical: 4, paddingHorizontal: 6 }}
+          disabled={!canPageUp}
+          onPress={() => setPage((p) => Math.max(0, p - 1))}
+          style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canPageUp ? 1 : 0.4 }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 12 }}>
+          <Text
+            style={{
+              color: canPageUp ? theme.colors.foreground : theme.colors.foregroundMuted,
+              fontSize: theme.fontSize?.sm ?? 12,
+            }}
+          >
             {t("pageUp")}
           </Text>
         </Pressable>
@@ -130,20 +128,22 @@ function QuickPromptsPopover({
           }}
           style={{ paddingVertical: 4, paddingHorizontal: 6 }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 12 }}>
+          <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.sm ?? 12 }}>
             {t("settings")}
           </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          onPress={() => {
-            const nextY = scrollYRef.current + 120;
-            scrollYRef.current = nextY;
-            scrollRef.current?.scrollTo({ y: nextY, animated: true });
-          }}
-          style={{ paddingVertical: 4, paddingHorizontal: 6 }}
+          disabled={!canPageDown}
+          onPress={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+          style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canPageDown ? 1 : 0.4 }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 12 }}>
+          <Text
+            style={{
+              color: canPageDown ? theme.colors.foreground : theme.colors.foregroundMuted,
+              fontSize: theme.fontSize?.sm ?? 12,
+            }}
+          >
             {t("pageDown")}
           </Text>
         </Pressable>

@@ -36,7 +36,7 @@ export function parseQuickPrompts(raw: string | undefined, locale?: string, cont
     .split(/[\n,，]+/)
     .map((s) => s.trim())
     .filter((s) => s.length > 0 && s !== continueLabel);
-  return items.length > 0 ? items.slice(0, 8) : defaults;
+  return items.length > 0 ? items : defaults;
 }
 
 export const quickPromptsSettings = defineSettings({
