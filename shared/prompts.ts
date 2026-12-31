@@ -60,10 +60,11 @@ export function parseQuickPrompts(
       showHistoryNav = true;
       continue;
     }
-    const spaceIdx = line.indexOf(" ");
-    if (spaceIdx > 0) {
-      const label = line.slice(0, spaceIdx).trim();
-      const content = line.slice(spaceIdx + 1).trim();
+    const pipeMatch = line.match(/[|｜]/);
+    if (pipeMatch && pipeMatch.index !== undefined && pipeMatch.index > 0) {
+      const idx = pipeMatch.index;
+      const label = line.slice(0, idx).trim();
+      const content = line.slice(idx + 1).trim();
       items.push({ label, content: content || label });
     } else {
       items.push({ label: line, content: line });
