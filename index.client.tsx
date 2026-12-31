@@ -3,6 +3,7 @@ import {
   type PluginComposerPillItemProps,
   type PluginComposerPillPopoverProps,
   type PluginSurfaceProps,
+  useComposers,
   usePaseo,
   useSettings,
   useTranslation,
@@ -17,6 +18,8 @@ import {
   quickPromptsSettings,
 } from "./shared/prompts";
 
+const historyIndexByAgent = new Map<string, number>();
+
 function QuickPromptsPopover({
   theme,
   agentId,
@@ -26,6 +29,8 @@ function QuickPromptsPopover({
   const paseo = usePaseo();
   const { locale, t } = useTranslation(messages);
   const settings = useSettings(quickPromptsSettings);
+  const composers = useComposers({ agentId: agentId ?? "" });
+  const composer = composers[0];
   const continueLabel = t("continueLabel");
   const prompts = parseQuickPrompts(
     settings.status === "ready" ? settings.values.promptsText : undefined,
@@ -34,13 +39,57 @@ function QuickPromptsPopover({
   );
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
-  const pageSize = 5;
-  const totalPages = Math.max(1, Math.ceil(prompts.length / pageSize));
-  const currentPage = Math.min(page, totalPages - 1);
-  const pageItems = prompts.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
-  const canPageUp = currentPage > 0;
-  const canPageDown = currentPage < totalPages - 1;
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyIndex, setHistoryIndex] = useState<number>(() =>
+    agentId ? (historyIndexByAgent.get(agentId) ?? -1) : -1,
+  );
+
+  useEffect(() => {
+    if (!agentId) return;
+    let cancelled = false;
+    paseo.agents
+      .ref(agentId)
+      .timeline.listPrompts()
+      .then((res) => {
+        if (cancelled) return;
+        const items = (res.prompts ?? [])
+          .map((p: { preview?: string }) => p.preview?.trim() ?? "")
+          .filter((s: string) => s.length > 0);
+        setHistory(items);
+      })
+      .catch(() => {
+        if (!cancelled) setHistory([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [agentId, paseo]);
+
+  const canHistoryUp = history.length > 0 && historyIndex < history.length - 1;
+  const canHistoryDown = historyIndex >= 0;
+
+  const handleHistoryUp = () => {
+    if (!canHistoryUp || !composer) return;
+    const nextIndex = historyIndex + 1;
+    const text = history[history.length - 1 - nextIndex];
+    if (text === undefined) return;
+    setHistoryIndex(nextIndex);
+    if (agentId) historyIndexByAgent.set(agentId, nextIndex);
+    composer.setPrompt(text);
+  };
+
+  const handleHistoryDown = () => {
+    if (!canHistoryDown || !composer) return;
+    const nextIndex = historyIndex - 1;
+    setHistoryIndex(nextIndex);
+    if (agentId) historyIndexByAgent.set(agentId, nextIndex);
+    if (nextIndex < 0) {
+      composer.setPrompt("");
+    } else {
+      const text = history[history.length - 1 - nextIndex];
+      if (text !== undefined) composer.setPrompt(text);
+    }
+  };
 
   const sendPrompt = async (text: string) => {
     if (!agentId || sending) return;
@@ -68,7 +117,7 @@ function QuickPromptsPopover({
         {t("popoverTitle")}
       </Text>
       <View style={{ gap: 6 }}>
-        {pageItems.map((item) => (
+        {prompts.slice(0, 8).map((item) => (
           <Pressable
             key={item}
             accessibilityRole="button"
@@ -107,13 +156,13 @@ function QuickPromptsPopover({
       >
         <Pressable
           accessibilityRole="button"
-          disabled={!canPageUp}
-          onPress={() => setPage((p) => Math.max(0, p - 1))}
-          style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canPageUp ? 1 : 0.4 }}
+          disabled={!canHistoryUp}
+          onPress={handleHistoryUp}
+          style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canHistoryUp ? 1 : 0.4 }}
         >
           <Text
             style={{
-              color: canPageUp ? theme.colors.foreground : theme.colors.foregroundMuted,
+              color: canHistoryUp ? theme.colors.foreground : theme.colors.foregroundMuted,
               fontSize: theme.fontSize?.sm ?? 12,
             }}
           >
@@ -134,13 +183,13 @@ function QuickPromptsPopover({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          disabled={!canPageDown}
-          onPress={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
-          style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canPageDown ? 1 : 0.4 }}
+          disabled={!canHistoryDown}
+          onPress={handleHistoryDown}
+          style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canHistoryDown ? 1 : 0.4 }}
         >
           <Text
             style={{
-              color: canPageDown ? theme.colors.foreground : theme.colors.foregroundMuted,
+              color: canHistoryDown ? theme.colors.foreground : theme.colors.foregroundMuted,
               fontSize: theme.fontSize?.sm ?? 12,
             }}
           >
