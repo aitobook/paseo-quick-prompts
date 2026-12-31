@@ -12,6 +12,9 @@ export const messages = defineTranslations({
       save: "Save",
       saved: "Saved",
       resetDefault: "Reset to default",
+      pageUp: "↑ Up",
+      pageDown: "↓ Down",
+      settings: "Settings",
     },
     "zh-CN": {
       pillLabel: "快捷回复",
@@ -23,6 +26,9 @@ export const messages = defineTranslations({
       save: "保存",
       saved: "已保存",
       resetDefault: "恢复默认",
+      pageUp: "↑ 上翻",
+      pageDown: "↓ 下翻",
+      settings: "设置",
     },
   },
 });

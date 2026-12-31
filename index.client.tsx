@@ -8,7 +8,7 @@ import {
   useTranslation,
 } from "@getpaseo/plugin/client";
 import { ComposerPill } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { messages } from "./client/i18n";
 import {
@@ -21,7 +21,8 @@ function QuickPromptsPopover({
   theme,
   agentId,
   close,
-}: PluginComposerPillPopoverProps & { close?: () => void }) {
+  openSettings,
+}: PluginComposerPillPopoverProps & { close?: () => void; openSettings?: () => void }) {
   const paseo = usePaseo();
   const { locale, t } = useTranslation(messages);
   const settings = useSettings(quickPromptsSettings);
@@ -33,6 +34,8 @@ function QuickPromptsPopover({
   );
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  const scrollYRef = useRef(0);
 
   const sendPrompt = async (text: string) => {
     if (!agentId || sending) return;
@@ -59,7 +62,14 @@ function QuickPromptsPopover({
       >
         {t("popoverTitle")}
       </Text>
-      <ScrollView style={{ maxHeight: 280 }}>
+      <ScrollView
+        ref={scrollRef}
+        style={{ maxHeight: 220 }}
+        scrollEventThrottle={16}
+        onScroll={(e) => {
+          scrollYRef.current = e.nativeEvent.contentOffset.y;
+        }}
+      >
         <View style={{ gap: 6 }}>
           {prompts.map((item) => (
             <Pressable
@@ -88,12 +98,62 @@ function QuickPromptsPopover({
           ))}
         </View>
       </ScrollView>
+      <View
+        style={{
+          flexDirection: "row",
+          justifyContent: "space-between",
+          alignItems: "center",
+          borderTopWidth: 1,
+          borderTopColor: theme.colors.surface2,
+          paddingTop: 8,
+          marginTop: 4,
+        }}
+      >
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            const nextY = Math.max(0, scrollYRef.current - 120);
+            scrollYRef.current = nextY;
+            scrollRef.current?.scrollTo({ y: nextY, animated: true });
+          }}
+          style={{ paddingVertical: 4, paddingHorizontal: 6 }}
+        >
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 12 }}>
+            {t("pageUp")}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            close?.();
+            openSettings?.();
+          }}
+          style={{ paddingVertical: 4, paddingHorizontal: 6 }}
+        >
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 12 }}>
+            {t("settings")}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            const nextY = scrollYRef.current + 120;
+            scrollYRef.current = nextY;
+            scrollRef.current?.scrollTo({ y: nextY, animated: true });
+          }}
+          style={{ paddingVertical: 4, paddingHorizontal: 6 }}
+        >
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 12 }}>
+            {t("pageDown")}
+          </Text>
+        </Pressable>
+      </View>
       <Pressable
         accessibilityRole="button"
         disabled={sending !== null}
         onPress={() => void sendPrompt(continueLabel)}
         style={{
-          marginTop: 4,
+          marginTop: 2,
           paddingVertical: 8,
           paddingHorizontal: 10,
           borderRadius: 6,
@@ -104,7 +164,7 @@ function QuickPromptsPopover({
       >
         <Text
           style={{
-            color: theme.colors.foreground,
+            color: theme.colors.accent ?? "#3b82f6",
             fontSize: theme.fontSize?.base ?? 14,
             fontWeight: "600",
           }}
@@ -127,16 +187,27 @@ function QuickPromptsPopover({
   );
 }
 
-function QuickPromptsPill({ openPopover }: PluginComposerPillItemProps) {
-  const { t } = useTranslation(messages);
-  return (
-    <ComposerPill
-      icon="Zap"
-      label={t("pillLabel")}
-      onPress={() => openPopover(QuickPromptsPopover)}
-    />
-  );
-}
+export default function contribute(client: PluginClientContext) {
+  function PillWithSettings(props: PluginComposerPillItemProps) {
+    const { t } = useTranslation(messages);
+    return (
+      <ComposerPill
+        icon="Zap"
+        label={t("pillLabel")}
+        onPress={() =>
+          props.openPopover((popoverProps) => (
+            <QuickPromptsPopover {...popoverProps} openSettings={() => client.openSettings()} />
+          ))
+        }
+      />
+    );
+  }
+
+  const stopPill = client.addComposerPillItem({
+    id: "quick-prompts",
+    title: messages.message("pillLabel"),
+    Component: PillWithSettings,
+  });
 
 function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const { locale, t } = useTranslation(messages);
@@ -229,13 +300,6 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
     </View>
   );
 }
-
-export default function contribute(client: PluginClientContext) {
-  const stopPill = client.addComposerPillItem({
-    id: "quick-prompts",
-    title: messages.message("pillLabel"),
-    Component: QuickPromptsPill,
-  });
 
   const stopSettings = client.addSettingsScreen({
     id: "quick-prompts-settings",
