@@ -38,6 +38,7 @@ function QuickPromptsPopover({
     locale,
     continueLabel,
   );
+  const showHistoryNav = settings.status === "ready" ? settings.values.showHistoryNav : true;
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
@@ -160,7 +161,7 @@ function QuickPromptsPopover({
       <View
         style={{
           flexDirection: "row",
-          justifyContent: "space-between",
+          justifyContent: showHistoryNav ? "space-between" : "center",
           alignItems: "center",
           borderTopWidth: 1,
           borderTopColor: theme.colors.surface2,
@@ -168,21 +169,23 @@ function QuickPromptsPopover({
           marginTop: 4,
         }}
       >
-        <Pressable
-          accessibilityRole="button"
-          disabled={!canHistoryUp}
-          onPress={handleHistoryUp}
-          style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canHistoryUp ? 1 : 0.4 }}
-        >
-          <Text
-            style={{
-              color: canHistoryUp ? theme.colors.foreground : theme.colors.foregroundMuted,
-              fontSize: theme.fontSize?.sm ?? 12,
-            }}
+        {showHistoryNav ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={!canHistoryUp}
+            onPress={handleHistoryUp}
+            style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canHistoryUp ? 1 : 0.4 }}
           >
-            {t("pageUp")}
-          </Text>
-        </Pressable>
+            <Text
+              style={{
+                color: canHistoryUp ? theme.colors.foreground : theme.colors.foregroundMuted,
+                fontSize: theme.fontSize?.sm ?? 12,
+              }}
+            >
+              {t("pageUp")}
+            </Text>
+          </Pressable>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           onPress={() => {
@@ -195,21 +198,23 @@ function QuickPromptsPopover({
             {t("settings")}
           </Text>
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          disabled={!canHistoryDown}
-          onPress={handleHistoryDown}
-          style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canHistoryDown ? 1 : 0.4 }}
-        >
-          <Text
-            style={{
-              color: canHistoryDown ? theme.colors.foreground : theme.colors.foregroundMuted,
-              fontSize: theme.fontSize?.sm ?? 12,
-            }}
+        {showHistoryNav ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={!canHistoryDown}
+            onPress={handleHistoryDown}
+            style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canHistoryDown ? 1 : 0.4 }}
           >
-            {t("pageDown")}
-          </Text>
-        </Pressable>
+            <Text
+              style={{
+                color: canHistoryDown ? theme.colors.foreground : theme.colors.foregroundMuted,
+                fontSize: theme.fontSize?.sm ?? 12,
+              }}
+            >
+              {t("pageDown")}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
       <Pressable
         accessibilityRole="button"
@@ -280,9 +285,11 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const settings = useSettings(quickPromptsSettings);
   const readyText = settings.status === "ready" ? settings.values.promptsText : "";
   const readyModelMode = settings.status === "ready" ? settings.values.modelMode : "current";
+  const readyShowHistoryNav = settings.status === "ready" ? settings.values.showHistoryNav : true;
   const readyRevision = settings.status === "ready" ? settings.revision : null;
   const [draft, setDraft] = useState(readyText || getDefaultPromptsText(locale));
   const [useLastModel, setUseLastModel] = useState(readyModelMode === "lastUsed");
+  const [showHistoryNav, setShowHistoryNav] = useState(readyShowHistoryNav);
   const revisionRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -290,29 +297,41 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
       revisionRef.current = readyRevision;
       setDraft(readyText || getDefaultPromptsText(locale));
       setUseLastModel(readyModelMode === "lastUsed");
+      setShowHistoryNav(readyShowHistoryNav);
     }
-  }, [readyRevision, readyText, readyModelMode, locale]);
+  }, [readyRevision, readyText, readyModelMode, readyShowHistoryNav, locale]);
 
   useEffect(() => {
     if (settings.status !== "ready") return;
     const nextMode = useLastModel ? "lastUsed" : "current";
-    if (draft === (readyText || getDefaultPromptsText(locale)) && nextMode === readyModelMode) {
+    if (
+      draft === (readyText || getDefaultPromptsText(locale)) &&
+      nextMode === readyModelMode &&
+      showHistoryNav === readyShowHistoryNav
+    ) {
       return;
     }
     const timer = setTimeout(() => {
       if (revisionRef.current !== null) {
-        void settings.save({ promptsText: draft, modelMode: nextMode }, revisionRef.current);
+        void settings.save(
+          { promptsText: draft, modelMode: nextMode, showHistoryNav },
+          revisionRef.current,
+        );
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [draft, useLastModel, settings.status, readyText, readyModelMode, locale]);
+  }, [draft, useLastModel, showHistoryNav, settings.status, readyText, readyModelMode, readyShowHistoryNav, locale]);
 
   const handleReset = () => {
     const def = getDefaultPromptsText(locale);
     setDraft(def);
     setUseLastModel(false);
+    setShowHistoryNav(true);
     if (settings.status === "ready") {
-      void settings.save({ promptsText: def, modelMode: "current" }, settings.revision);
+      void settings.save(
+        { promptsText: def, modelMode: "current", showHistoryNav: true },
+        settings.revision,
+      );
     }
   };
 
@@ -373,6 +392,22 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           {t("useLastModelLabel")}
         </Text>
         <Switch value={useLastModel} onValueChange={setUseLastModel} />
+      </View>
+      <View
+        style={{
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingVertical: 8,
+          paddingHorizontal: 12,
+          borderRadius: 8,
+          backgroundColor: theme.colors.surface1,
+        }}
+      >
+        <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14 }}>
+          {t("showHistoryNavLabel")}
+        </Text>
+        <Switch value={showHistoryNav} onValueChange={setShowHistoryNav} />
       </View>
       <View style={{ flexDirection: "row" }}>
         <Pressable

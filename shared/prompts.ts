@@ -35,7 +35,7 @@ export function parseQuickPrompts(raw: string | undefined, locale?: string, cont
   const items = source
     .split(/[\n,，]+/)
     .map((s) => s.trim())
-    .filter((s) => s.length > 0 && s !== continueLabel);
+    .filter((s) => s.length > 0 && !s.startsWith("#") && !s.startsWith("//") && s !== continueLabel);
   return items.length > 0 ? items : defaults;
 }
 
@@ -48,5 +48,6 @@ export const quickPromptsSettings = defineSettings({
   schema: z.object({
     promptsText: z.string().default(""),
     modelMode: z.enum(["current", "lastUsed"]).default("current"),
+    showHistoryNav: z.boolean().default(true),
   }),
 });
