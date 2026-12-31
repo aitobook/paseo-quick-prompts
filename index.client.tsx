@@ -529,7 +529,7 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
             value={useLastModel}
             onValueChange={setUseLastModel}
           />
-          <SettingsAction label={t("resetDefault")} actionLabel={t("resetDefault")} onPress={handleReset} />
+          <SettingsAction label={t("resetLabel")} actionLabel={t("resetDefault")} onPress={handleReset} />
         </SettingsCard>
       </SettingsSection>
     </ScrollView>
