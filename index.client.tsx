@@ -33,12 +33,11 @@ function QuickPromptsPopover({
   const composers = useComposers({ agentId: agentId ?? "" });
   const composer = composers[0];
   const continueLabel = t("continueLabel");
-  const prompts = parseQuickPrompts(
+  const { items: prompts, showHistoryNav } = parseQuickPrompts(
     settings.status === "ready" ? settings.values.promptsText : undefined,
     locale,
     continueLabel,
   );
-  const showHistoryNav = settings.status === "ready" ? settings.values.showHistoryNav : true;
   const [sending, setSending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<string[]>([]);
@@ -134,16 +133,16 @@ function QuickPromptsPopover({
       <View style={{ gap: 6 }}>
         {prompts.slice(0, 8).map((item) => (
           <Pressable
-            key={item}
+            key={item.label + item.content}
             accessibilityRole="button"
             disabled={sending !== null}
-            onPress={() => void sendPrompt(item)}
+            onPress={() => void sendPrompt(item.content)}
             style={{
               paddingVertical: 8,
               paddingHorizontal: 10,
               borderRadius: 6,
               backgroundColor: theme.colors.surface1,
-              opacity: sending === item ? 0.6 : 1,
+              opacity: sending === item.content ? 0.6 : 1,
             }}
           >
             <Text
@@ -152,8 +151,9 @@ function QuickPromptsPopover({
                 fontSize: theme.fontSize?.base ?? 14,
               }}
               numberOfLines={1}
+              ellipsizeMode="tail"
             >
-              {item}
+              {item.label}
             </Text>
           </Pressable>
         ))}
@@ -285,11 +285,9 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const settings = useSettings(quickPromptsSettings);
   const readyText = settings.status === "ready" ? settings.values.promptsText : "";
   const readyModelMode = settings.status === "ready" ? settings.values.modelMode : "current";
-  const readyShowHistoryNav = settings.status === "ready" ? settings.values.showHistoryNav : true;
   const readyRevision = settings.status === "ready" ? settings.revision : null;
   const [draft, setDraft] = useState(readyText || getDefaultPromptsText(locale));
   const [useLastModel, setUseLastModel] = useState(readyModelMode === "lastUsed");
-  const [showHistoryNav, setShowHistoryNav] = useState(readyShowHistoryNav);
   const revisionRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -297,41 +295,29 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
       revisionRef.current = readyRevision;
       setDraft(readyText || getDefaultPromptsText(locale));
       setUseLastModel(readyModelMode === "lastUsed");
-      setShowHistoryNav(readyShowHistoryNav);
     }
-  }, [readyRevision, readyText, readyModelMode, readyShowHistoryNav, locale]);
+  }, [readyRevision, readyText, readyModelMode, locale]);
 
   useEffect(() => {
     if (settings.status !== "ready") return;
     const nextMode = useLastModel ? "lastUsed" : "current";
-    if (
-      draft === (readyText || getDefaultPromptsText(locale)) &&
-      nextMode === readyModelMode &&
-      showHistoryNav === readyShowHistoryNav
-    ) {
+    if (draft === (readyText || getDefaultPromptsText(locale)) && nextMode === readyModelMode) {
       return;
     }
     const timer = setTimeout(() => {
       if (revisionRef.current !== null) {
-        void settings.save(
-          { promptsText: draft, modelMode: nextMode, showHistoryNav },
-          revisionRef.current,
-        );
+        void settings.save({ promptsText: draft, modelMode: nextMode }, revisionRef.current);
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [draft, useLastModel, showHistoryNav, settings.status, readyText, readyModelMode, readyShowHistoryNav, locale]);
+  }, [draft, useLastModel, settings.status, readyText, readyModelMode, locale]);
 
   const handleReset = () => {
     const def = getDefaultPromptsText(locale);
     setDraft(def);
     setUseLastModel(false);
-    setShowHistoryNav(true);
     if (settings.status === "ready") {
-      void settings.save(
-        { promptsText: def, modelMode: "current", showHistoryNav: true },
-        settings.revision,
-      );
+      void settings.save({ promptsText: def, modelMode: "current" }, settings.revision);
     }
   };
 
@@ -392,22 +378,6 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           {t("useLastModelLabel")}
         </Text>
         <Switch value={useLastModel} onValueChange={setUseLastModel} />
-      </View>
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingVertical: 8,
-          paddingHorizontal: 12,
-          borderRadius: 8,
-          backgroundColor: theme.colors.surface1,
-        }}
-      >
-        <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14 }}>
-          {t("showHistoryNavLabel")}
-        </Text>
-        <Switch value={showHistoryNav} onValueChange={setShowHistoryNav} />
       </View>
       <View style={{ flexDirection: "row" }}>
         <Pressable

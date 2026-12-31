@@ -7,6 +7,7 @@ export const DEFAULT_QUICK_PROMPTS_ZH = [
   "总结当前进度",
   "检查并修复问题",
   "更新 wiki",
+  "@history",
 ] as const;
 
 export const DEFAULT_QUICK_PROMPTS_EN = [
@@ -15,6 +16,7 @@ export const DEFAULT_QUICK_PROMPTS_EN = [
   "Summarize current progress",
   "Check and fix issues",
   "Update wiki",
+  "@history",
 ] as const;
 
 export function isChineseLocale(locale?: string): boolean {
@@ -29,14 +31,52 @@ export function getDefaultPromptsText(locale?: string): string {
   return getDefaultPrompts(locale).join("\n");
 }
 
-export function parseQuickPrompts(raw: string | undefined, locale?: string, continueLabel = "继续"): string[] {
+export type QuickPromptEntry =
+  | { type: "prompt"; label: string; content: string }
+  | { type: "history" };
+
+export interface ParsedQuickPrompts {
+  items: { label: string; content: string }[];
+  showHistoryNav: boolean;
+}
+
+export function parseQuickPrompts(
+  raw: string | undefined,
+  locale?: string,
+  continueLabel = "继续",
+): ParsedQuickPrompts {
   const defaults = getDefaultPrompts(locale);
   const source = raw?.trim() ? raw : defaults.join("\n");
-  const items = source
+  const lines = source
     .split(/[\n,，]+/)
     .map((s) => s.trim())
     .filter((s) => s.length > 0 && !s.startsWith("#") && !s.startsWith("//") && s !== continueLabel);
-  return items.length > 0 ? items : defaults;
+
+  let showHistoryNav = false;
+  const items: { label: string; content: string }[] = [];
+
+  for (const line of lines) {
+    if (line === "@history") {
+      showHistoryNav = true;
+      continue;
+    }
+    const spaceIdx = line.indexOf(" ");
+    if (spaceIdx > 0) {
+      const label = line.slice(0, spaceIdx).trim();
+      const content = line.slice(spaceIdx + 1).trim();
+      items.push({ label, content: content || label });
+    } else {
+      items.push({ label: line, content: line });
+    }
+  }
+
+  return {
+    items:
+      items.length > 0
+        ? items
+        : defaults.filter((d) => d !== "@history").map((d) => ({ label: d, content: d })),
+    showHistoryNav,
+  };
 }
 
 export type ModelMode = "current" | "lastUsed";
@@ -48,6 +88,5 @@ export const quickPromptsSettings = defineSettings({
   schema: z.object({
     promptsText: z.string().default(""),
     modelMode: z.enum(["current", "lastUsed"]).default("current"),
-    showHistoryNav: z.boolean().default(true),
   }),
 });
