@@ -196,7 +196,10 @@ export default function contribute(client: PluginClientContext) {
         label={t("pillLabel")}
         onPress={() =>
           props.openPopover((popoverProps) => (
-            <QuickPromptsPopover {...popoverProps} openSettings={() => client.openSettings()} />
+            <QuickPromptsPopover
+              {...popoverProps}
+              openSettings={() => client.openSettings("quick-prompts-settings")}
+            />
           ))
         }
       />
