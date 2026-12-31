@@ -1,0 +1,15 @@
+{
+  "id": "quick-prompts",
+  "name": "Quick Prompts",
+  "description": "Send customizable quick reply prompts from a composer pill",
+  "media": [],
+  "translations": {
+    "zh-CN": {
+      "name": "快捷回复",
+      "description": "在输入框上方一键发送自定义快捷回复"
+    }
+  },
+  "requirements": {
+    "paseo": ">=0.23.2"
+  }
+}
