@@ -8,9 +8,17 @@ import {
   useSettings,
   useTranslation,
 } from "@getpaseo/plugin/client";
-import { ComposerPill } from "@getpaseo/plugin/client/ui";
+import {
+  ComposerPill,
+  Icon,
+  ScrollView,
+  SettingsAction,
+  SettingsCard,
+  SettingsSection,
+  SettingsSwitch,
+} from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, TextInput, View } from "react-native";
 import { messages } from "./client/i18n";
 import {
   getDefaultPromptsText,
@@ -21,8 +29,84 @@ import {
 const historyIndexByAgent = new Map<string, number>();
 const lastUsedModelByAgent = new Map<string, string>();
 
+function PromptRow({
+  label,
+  content,
+  sending,
+  disabled,
+  theme,
+  onPress,
+}: {
+  label: string;
+  content: string;
+  sending: boolean;
+  disabled: boolean;
+  theme: PluginSurfaceProps["theme"];
+  onPress: () => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const hasSubtitle = content !== label;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={disabled}
+      onPress={onPress}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      android_ripple={{ color: theme.colors.surface2 }}
+      style={({ pressed }) => ({
+        flexDirection: "row",
+        alignItems: "center",
+        justifyContent: "space-between",
+        gap: 10,
+        paddingVertical: 9,
+        paddingHorizontal: 12,
+        borderRadius: 10,
+        borderWidth: 1,
+        borderColor: hovered ? theme.colors.border : "transparent",
+        backgroundColor: pressed ? theme.colors.surface2 : theme.colors.surface1,
+        opacity: sending ? 0.7 : 1,
+        transform: pressed ? [{ scale: 0.99 }] : undefined,
+      })}
+    >
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text
+          style={{
+            color: theme.colors.foreground,
+            fontSize: theme.fontSize?.base ?? 14,
+            fontWeight: "500",
+          }}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          {label}
+        </Text>
+        {hasSubtitle ? (
+          <Text
+            style={{
+              color: theme.colors.foregroundMuted,
+              fontSize: theme.fontSize?.sm ?? 12,
+            }}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {content}
+          </Text>
+        ) : null}
+      </View>
+      {sending ? (
+        <ActivityIndicator size="small" color={theme.colors.accent} />
+      ) : (
+        <Icon name="CornerDownLeft" size={13} color={theme.colors.foregroundMuted} />
+      )}
+    </Pressable>
+  );
+}
+
 function QuickPromptsPopover({
   theme,
+  layout,
   agentId,
   close,
   openSettings,
@@ -119,120 +203,193 @@ function QuickPromptsPopover({
     }
   };
 
+  const listContent = (
+    <View style={{ gap: 6 }}>
+      {prompts.slice(0, 8).map((item, idx) => (
+        <PromptRow
+          key={`${idx}-${item.label}`}
+          label={item.label}
+          content={item.content}
+          sending={sending === item.content}
+          disabled={sending !== null}
+          theme={theme}
+          onPress={() => void sendPrompt(item.content)}
+        />
+      ))}
+    </View>
+  );
+
   return (
-    <View style={{ padding: 12, gap: 6, minWidth: 220 }}>
-      <Text
-        style={{
-          color: theme.colors.foregroundMuted,
-          fontSize: theme.fontSize?.sm ?? 12,
-          marginBottom: 4,
-        }}
-      >
-        {t("popoverTitle")}
-      </Text>
-      <View style={{ gap: 6 }}>
-        {prompts.slice(0, 8).map((item) => (
-          <Pressable
-            key={item.label + item.content}
-            accessibilityRole="button"
-            disabled={sending !== null}
-            onPress={() => void sendPrompt(item.content)}
-            style={{
-              paddingVertical: 8,
-              paddingHorizontal: 10,
-              borderRadius: 6,
-              backgroundColor: theme.colors.surface1,
-              opacity: sending === item.content ? 0.6 : 1,
-            }}
-          >
-            <Text
-              style={{
-                color: theme.colors.foreground,
-                fontSize: theme.fontSize?.base ?? 14,
-              }}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {item.label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+    <View style={{ padding: 12, gap: 8, minWidth: 250, maxWidth: 320 }}>
       <View
         style={{
           flexDirection: "row",
-          justifyContent: showHistoryNav ? "space-between" : "center",
           alignItems: "center",
-          borderTopWidth: 1,
-          borderTopColor: theme.colors.surface2,
-          paddingTop: 8,
-          marginTop: 4,
+          justifyContent: "space-between",
+          gap: 8,
         }}
       >
-        {showHistoryNav ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Icon name="Zap" size={14} color={theme.colors.accent} />
+          <Text
+            style={{
+              color: theme.colors.foreground,
+              fontSize: theme.fontSize?.sm ?? 12,
+              fontWeight: "600",
+            }}
+          >
+            {t("popoverTitle")}
+          </Text>
+          {historyIndex >= 0 && history.length > 0 ? (
+            <View
+              style={{
+                backgroundColor: theme.colors.surface2,
+                borderRadius: 999,
+                paddingHorizontal: 6,
+                paddingVertical: 1,
+              }}
+            >
+              <Text
+                style={{
+                  color: theme.colors.foregroundMuted,
+                  fontSize: (theme.fontSize?.sm ?? 12) - 1,
+                  fontVariant: ["tabular-nums"],
+                }}
+              >
+                {historyIndex + 1}/{history.length}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t("settings")}
+          onPress={() => {
+            close?.();
+            openSettings?.();
+          }}
+          style={({ pressed }) => ({
+            width: 28,
+            height: 28,
+            borderRadius: 8,
+            alignItems: "center",
+            justifyContent: "center",
+            backgroundColor: pressed ? theme.colors.surface2 : "transparent",
+          })}
+        >
+          <Icon name="Settings" size={15} color={theme.colors.foregroundMuted} />
+        </Pressable>
+      </View>
+
+      {layout.compact ? (
+        <ScrollView style={{ maxHeight: 260 }}>{listContent}</ScrollView>
+      ) : (
+        listContent
+      )}
+
+      {showHistoryNav ? (
+        <View
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            alignItems: "center",
+            borderTopWidth: 1,
+            borderTopColor: theme.colors.border,
+            paddingTop: 6,
+          }}
+        >
           <Pressable
             accessibilityRole="button"
+            accessibilityState={{ disabled: !canHistoryUp }}
             disabled={!canHistoryUp}
+            hitSlop={8}
             onPress={handleHistoryUp}
-            style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canHistoryUp ? 1 : 0.4 }}
+            style={({ pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              paddingVertical: 6,
+              paddingHorizontal: 10,
+              borderRadius: 8,
+              backgroundColor: pressed && canHistoryUp ? theme.colors.surface2 : "transparent",
+              opacity: canHistoryUp ? 1 : 0.4,
+            })}
           >
+            <Icon
+              name="ArrowUp"
+              size={13}
+              color={canHistoryUp ? theme.colors.foreground : theme.colors.foregroundMuted}
+            />
             <Text
               style={{
                 color: canHistoryUp ? theme.colors.foreground : theme.colors.foregroundMuted,
                 fontSize: theme.fontSize?.sm ?? 12,
+                fontWeight: "500",
               }}
             >
               {t("pageUp")}
             </Text>
           </Pressable>
-        ) : null}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            close?.();
-            openSettings?.();
-          }}
-          style={{ paddingVertical: 4, paddingHorizontal: 6 }}
-        >
-          <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.sm ?? 12 }}>
-            {t("settings")}
-          </Text>
-        </Pressable>
-        {showHistoryNav ? (
           <Pressable
             accessibilityRole="button"
+            accessibilityState={{ disabled: !canHistoryDown }}
             disabled={!canHistoryDown}
+            hitSlop={8}
             onPress={handleHistoryDown}
-            style={{ paddingVertical: 4, paddingHorizontal: 6, opacity: canHistoryDown ? 1 : 0.4 }}
+            style={({ pressed }) => ({
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 4,
+              paddingVertical: 6,
+              paddingHorizontal: 10,
+              borderRadius: 8,
+              backgroundColor: pressed && canHistoryDown ? theme.colors.surface2 : "transparent",
+              opacity: canHistoryDown ? 1 : 0.4,
+            })}
           >
+            <Icon
+              name="ArrowDown"
+              size={13}
+              color={canHistoryDown ? theme.colors.foreground : theme.colors.foregroundMuted}
+            />
             <Text
               style={{
                 color: canHistoryDown ? theme.colors.foreground : theme.colors.foregroundMuted,
                 fontSize: theme.fontSize?.sm ?? 12,
+                fontWeight: "500",
               }}
             >
               {t("pageDown")}
             </Text>
           </Pressable>
-        ) : null}
-      </View>
+        </View>
+      ) : null}
+
       <Pressable
         accessibilityRole="button"
+        accessibilityState={{ busy: sending === continueLabel, disabled: sending !== null }}
         disabled={sending !== null}
         onPress={() => void sendPrompt(continueLabel)}
-        style={{
-          marginTop: 2,
-          paddingVertical: 8,
-          paddingHorizontal: 10,
-          borderRadius: 6,
-          backgroundColor: theme.colors.surface2,
+        style={({ pressed }) => ({
+          flexDirection: "row",
           alignItems: "center",
-          opacity: sending === continueLabel ? 0.6 : 1,
-        }}
+          justifyContent: "center",
+          gap: 6,
+          paddingVertical: 10,
+          paddingHorizontal: 12,
+          borderRadius: 10,
+          backgroundColor: theme.colors.accent,
+          opacity: pressed || sending === continueLabel ? 0.85 : 1,
+        })}
       >
+        {sending === continueLabel ? (
+          <ActivityIndicator size="small" color={theme.colors.accentForeground} />
+        ) : (
+          <Icon name="Play" size={14} color={theme.colors.accentForeground} />
+        )}
         <Text
           style={{
-            color: theme.colors.accent ?? "#3b82f6",
+            color: theme.colors.accentForeground,
             fontSize: theme.fontSize?.base ?? 14,
             fontWeight: "600",
           }}
@@ -240,18 +397,142 @@ function QuickPromptsPopover({
           {continueLabel}
         </Text>
       </Pressable>
+
       {error ? (
-        <Text
+        <View
           style={{
-            color: theme.colors.statusDanger,
-            fontSize: theme.fontSize?.sm ?? 12,
-            marginTop: 4,
+            flexDirection: "row",
+            alignItems: "center",
+            gap: 6,
+            padding: 8,
+            borderRadius: 8,
+            borderLeftWidth: 2,
+            borderLeftColor: theme.colors.statusDanger,
+            backgroundColor: theme.colors.surface1,
           }}
         >
-          {error}
-        </Text>
+          <Icon name="AlertCircle" size={14} color={theme.colors.statusDanger} />
+          <Text
+            style={{
+              flex: 1,
+              color: theme.colors.statusDanger,
+              fontSize: theme.fontSize?.sm ?? 12,
+            }}
+          >
+            {error}
+          </Text>
+        </View>
       ) : null}
     </View>
+  );
+}
+
+function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
+  const { locale, t } = useTranslation(messages);
+  const settings = useSettings(quickPromptsSettings);
+  const readyText = settings.status === "ready" ? settings.values.promptsText : "";
+  const readyModelMode = settings.status === "ready" ? settings.values.modelMode : "current";
+  const readyRevision = settings.status === "ready" ? settings.revision : null;
+  const [draft, setDraft] = useState(readyText || getDefaultPromptsText(locale));
+  const [useLastModel, setUseLastModel] = useState(readyModelMode === "lastUsed");
+  const [justSaved, setJustSaved] = useState(false);
+  const revisionRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (readyRevision !== null) {
+      revisionRef.current = readyRevision;
+      setDraft(readyText || getDefaultPromptsText(locale));
+      setUseLastModel(readyModelMode === "lastUsed");
+    }
+  }, [readyRevision, readyText, readyModelMode, locale]);
+
+  useEffect(() => {
+    if (settings.status !== "ready") return;
+    const nextMode = useLastModel ? "lastUsed" : "current";
+    if (draft === (readyText || getDefaultPromptsText(locale)) && nextMode === readyModelMode) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (revisionRef.current !== null) {
+        void settings
+          .save({ promptsText: draft, modelMode: nextMode }, revisionRef.current)
+          .then((ok) => {
+            if (ok) {
+              setJustSaved(true);
+              setTimeout(() => setJustSaved(false), 1200);
+            }
+          });
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [draft, useLastModel, settings.status, readyText, readyModelMode, locale]);
+
+  const handleReset = () => {
+    const def = getDefaultPromptsText(locale);
+    setDraft(def);
+    setUseLastModel(false);
+    if (settings.status === "ready") {
+      void settings.save({ promptsText: def, modelMode: "current" }, settings.revision);
+    }
+  };
+
+  return (
+    <ScrollView
+      style={{
+        flex: 1,
+        backgroundColor: theme.colors.surface0,
+      }}
+      contentContainerStyle={{
+        padding: layout.compact ? 16 : 24,
+        gap: 20,
+      }}
+    >
+      <SettingsSection
+        title={t("settingsTitle")}
+        trailing={
+          justSaved ? (
+            <Text style={{ color: theme.colors.statusSuccess, fontSize: theme.fontSize?.sm ?? 12 }}>
+              {t("savedHint")}
+            </Text>
+          ) : undefined
+        }
+      >
+        <Text
+          style={{
+            color: theme.colors.foregroundMuted,
+            fontSize: theme.fontSize?.sm ?? 12,
+            marginBottom: 8,
+          }}
+        >
+          {t("settingsHint")}
+        </Text>
+        <SettingsCard>
+          <TextInput
+            multiline
+            value={draft}
+            onChangeText={setDraft}
+            style={{
+              minHeight: 160,
+              padding: 12,
+              color: theme.colors.foreground,
+              fontSize: theme.fontSize?.base ?? 14,
+              textAlignVertical: "top",
+            }}
+          />
+        </SettingsCard>
+      </SettingsSection>
+
+      <SettingsSection title={t("behaviorSectionTitle")}>
+        <SettingsCard>
+          <SettingsSwitch
+            label={t("useLastModelLabel")}
+            value={useLastModel}
+            onValueChange={setUseLastModel}
+          />
+          <SettingsAction label={t("resetDefault")} actionLabel={t("resetDefault")} onPress={handleReset} />
+        </SettingsCard>
+      </SettingsSection>
+    </ScrollView>
   );
 }
 
@@ -279,125 +560,6 @@ export default function contribute(client: PluginClientContext) {
     title: messages.message("pillLabel"),
     Component: PillWithSettings,
   });
-
-function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
-  const { locale, t } = useTranslation(messages);
-  const settings = useSettings(quickPromptsSettings);
-  const readyText = settings.status === "ready" ? settings.values.promptsText : "";
-  const readyModelMode = settings.status === "ready" ? settings.values.modelMode : "current";
-  const readyRevision = settings.status === "ready" ? settings.revision : null;
-  const [draft, setDraft] = useState(readyText || getDefaultPromptsText(locale));
-  const [useLastModel, setUseLastModel] = useState(readyModelMode === "lastUsed");
-  const revisionRef = useRef<string | null>(null);
-
-  useEffect(() => {
-    if (readyRevision !== null) {
-      revisionRef.current = readyRevision;
-      setDraft(readyText || getDefaultPromptsText(locale));
-      setUseLastModel(readyModelMode === "lastUsed");
-    }
-  }, [readyRevision, readyText, readyModelMode, locale]);
-
-  useEffect(() => {
-    if (settings.status !== "ready") return;
-    const nextMode = useLastModel ? "lastUsed" : "current";
-    if (draft === (readyText || getDefaultPromptsText(locale)) && nextMode === readyModelMode) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      if (revisionRef.current !== null) {
-        void settings.save({ promptsText: draft, modelMode: nextMode }, revisionRef.current);
-      }
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [draft, useLastModel, settings.status, readyText, readyModelMode, locale]);
-
-  const handleReset = () => {
-    const def = getDefaultPromptsText(locale);
-    setDraft(def);
-    setUseLastModel(false);
-    if (settings.status === "ready") {
-      void settings.save({ promptsText: def, modelMode: "current" }, settings.revision);
-    }
-  };
-
-  return (
-    <View
-      style={{
-        flex: 1,
-        padding: layout.compact ? 16 : 24,
-        backgroundColor: theme.colors.surface0,
-        gap: 16,
-      }}
-    >
-      <View style={{ gap: 6 }}>
-        <Text
-          style={{
-            color: theme.colors.foreground,
-            fontSize: theme.fontSize?.lg ?? 18,
-            fontWeight: "600",
-          }}
-        >
-          {t("settingsTitle")}
-        </Text>
-        <Text
-          style={{
-            color: theme.colors.foregroundMuted,
-            fontSize: theme.fontSize?.sm ?? 12,
-          }}
-        >
-          {t("settingsHint")}
-        </Text>
-      </View>
-      <TextInput
-        multiline
-        value={draft}
-        onChangeText={setDraft}
-        style={{
-          minHeight: 160,
-          padding: 12,
-          borderRadius: 8,
-          backgroundColor: theme.colors.surface1,
-          color: theme.colors.foreground,
-          fontSize: theme.fontSize?.base ?? 14,
-          textAlignVertical: "top",
-        }}
-      />
-      <View
-        style={{
-          flexDirection: "row",
-          alignItems: "center",
-          justifyContent: "space-between",
-          paddingVertical: 8,
-          paddingHorizontal: 12,
-          borderRadius: 8,
-          backgroundColor: theme.colors.surface1,
-        }}
-      >
-        <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14 }}>
-          {t("useLastModelLabel")}
-        </Text>
-        <Switch value={useLastModel} onValueChange={setUseLastModel} />
-      </View>
-      <View style={{ flexDirection: "row" }}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={handleReset}
-          style={{
-            paddingVertical: 8,
-            paddingHorizontal: 14,
-            borderRadius: 6,
-            backgroundColor: theme.colors.surface1,
-          }}
-        >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 12 }}>
-            {t("resetDefault")}
-          </Text>
-        </Pressable>
-      </View>
-    </View>
-  );
-}
 
   const stopSettings = client.addSettingsScreen({
     id: "quick-prompts-settings",
