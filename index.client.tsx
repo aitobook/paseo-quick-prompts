@@ -9,8 +9,8 @@ import {
   useTranslation,
 } from "@getpaseo/plugin/client";
 import { ComposerPill } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
-import { Pressable, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, Switch, Text, TextInput, View } from "react-native";
 import { messages } from "./client/i18n";
 import {
   getDefaultPromptsText,
@@ -280,22 +280,40 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const settings = useSettings(quickPromptsSettings);
   const readyText = settings.status === "ready" ? settings.values.promptsText : "";
   const readyModelMode = settings.status === "ready" ? settings.values.modelMode : "current";
+  const readyRevision = settings.status === "ready" ? settings.revision : null;
   const [draft, setDraft] = useState(readyText || getDefaultPromptsText(locale));
-  const [modelMode, setModelMode] = useState<"current" | "lastUsed">(readyModelMode);
-  const [saved, setSaved] = useState(false);
+  const [useLastModel, setUseLastModel] = useState(readyModelMode === "lastUsed");
+  const revisionRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (settings.status === "ready") {
+    if (readyRevision !== null) {
+      revisionRef.current = readyRevision;
       setDraft(readyText || getDefaultPromptsText(locale));
-      setModelMode(readyModelMode);
+      setUseLastModel(readyModelMode === "lastUsed");
     }
-  }, [settings.status, readyText, readyModelMode, locale]);
+  }, [readyRevision, readyText, readyModelMode, locale]);
 
-  const handleSave = async () => {
+  useEffect(() => {
     if (settings.status !== "ready") return;
-    await settings.save({ promptsText: draft, modelMode }, settings.revision);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 1500);
+    const nextMode = useLastModel ? "lastUsed" : "current";
+    if (draft === (readyText || getDefaultPromptsText(locale)) && nextMode === readyModelMode) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (revisionRef.current !== null) {
+        void settings.save({ promptsText: draft, modelMode: nextMode }, revisionRef.current);
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [draft, useLastModel, settings.status, readyText, readyModelMode, locale]);
+
+  const handleReset = () => {
+    const def = getDefaultPromptsText(locale);
+    setDraft(def);
+    setUseLastModel(false);
+    if (settings.status === "ready") {
+      void settings.save({ promptsText: def, modelMode: "current" }, settings.revision);
+    }
   };
 
   return (
@@ -304,26 +322,28 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
         flex: 1,
         padding: layout.compact ? 16 : 24,
         backgroundColor: theme.colors.surface0,
-        gap: 12,
+        gap: 16,
       }}
     >
-      <Text
-        style={{
-          color: theme.colors.foreground,
-          fontSize: theme.fontSize?.lg ?? 18,
-          fontWeight: "600",
-        }}
-      >
-        {t("settingsTitle")}
-      </Text>
-      <Text
-        style={{
-          color: theme.colors.foregroundMuted,
-          fontSize: theme.fontSize?.sm ?? 12,
-        }}
-      >
-        {t("settingsHint")}
-      </Text>
+      <View style={{ gap: 6 }}>
+        <Text
+          style={{
+            color: theme.colors.foreground,
+            fontSize: theme.fontSize?.lg ?? 18,
+            fontWeight: "600",
+          }}
+        >
+          {t("settingsTitle")}
+        </Text>
+        <Text
+          style={{
+            color: theme.colors.foregroundMuted,
+            fontSize: theme.fontSize?.sm ?? 12,
+          }}
+        >
+          {t("settingsHint")}
+        </Text>
+      </View>
       <TextInput
         multiline
         value={draft}
@@ -338,82 +358,36 @@ function QuickPromptsSettingsScreen({ theme, layout }: PluginSurfaceProps) {
           textAlignVertical: "top",
         }}
       />
-      <Text
+      <View
         style={{
-          color: theme.colors.foreground,
-          fontSize: theme.fontSize?.base ?? 14,
-          fontWeight: "600",
-          marginTop: 4,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          paddingVertical: 8,
+          paddingHorizontal: 12,
+          borderRadius: 8,
+          backgroundColor: theme.colors.surface1,
         }}
       >
-        {t("modelModeLabel")}
-      </Text>
-      <View style={{ flexDirection: "row", gap: 10 }}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setModelMode("current")}
-          style={{
-            paddingVertical: 8,
-            paddingHorizontal: 12,
-            borderRadius: 6,
-            backgroundColor: modelMode === "current" ? theme.colors.surface2 : theme.colors.surface1,
-          }}
-        >
-          <Text
-            style={{
-              color: modelMode === "current" ? theme.colors.foreground : theme.colors.foregroundMuted,
-              fontWeight: modelMode === "current" ? "600" : "400",
-            }}
-          >
-            {t("modelModeCurrent")}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setModelMode("lastUsed")}
-          style={{
-            paddingVertical: 8,
-            paddingHorizontal: 12,
-            borderRadius: 6,
-            backgroundColor: modelMode === "lastUsed" ? theme.colors.surface2 : theme.colors.surface1,
-          }}
-        >
-          <Text
-            style={{
-              color: modelMode === "lastUsed" ? theme.colors.foreground : theme.colors.foregroundMuted,
-              fontWeight: modelMode === "lastUsed" ? "600" : "400",
-            }}
-          >
-            {t("modelModeLastUsed")}
-          </Text>
-        </Pressable>
+        <Text style={{ color: theme.colors.foreground, fontSize: theme.fontSize?.base ?? 14 }}>
+          {t("useLastModelLabel")}
+        </Text>
+        <Switch value={useLastModel} onValueChange={setUseLastModel} />
       </View>
-      <View style={{ flexDirection: "row", gap: 10 }}>
+      <View style={{ flexDirection: "row" }}>
         <Pressable
           accessibilityRole="button"
-          onPress={() => void handleSave()}
+          onPress={handleReset}
           style={{
             paddingVertical: 8,
-            paddingHorizontal: 16,
-            borderRadius: 6,
-            backgroundColor: theme.colors.surface2,
-          }}
-        >
-          <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>
-            {saved ? t("saved") : t("save")}
-          </Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setDraft(getDefaultPromptsText(locale))}
-          style={{
-            paddingVertical: 8,
-            paddingHorizontal: 16,
+            paddingHorizontal: 14,
             borderRadius: 6,
             backgroundColor: theme.colors.surface1,
           }}
         >
-          <Text style={{ color: theme.colors.foregroundMuted }}>{t("resetDefault")}</Text>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: theme.fontSize?.sm ?? 12 }}>
+            {t("resetDefault")}
+          </Text>
         </Pressable>
       </View>
     </View>
