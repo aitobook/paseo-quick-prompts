@@ -219,7 +219,13 @@ function QuickPromptsPopover({
   );
 
   return (
-    <View style={{ padding: 12, gap: 8, minWidth: 250, maxWidth: 320 }}>
+    <View
+      style={{
+        padding: 12,
+        gap: 8,
+        ...(layout.compact ? { width: "100%" } : { minWidth: 250, maxWidth: 320 }),
+      }}
+    >
       <View
         style={{
           flexDirection: "row",
@@ -229,16 +235,20 @@ function QuickPromptsPopover({
         }}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Icon name="Zap" size={14} color={theme.colors.accent} />
-          <Text
-            style={{
-              color: theme.colors.foreground,
-              fontSize: theme.fontSize?.sm ?? 12,
-              fontWeight: "600",
-            }}
-          >
-            {t("popoverTitle")}
-          </Text>
+          {!layout.compact ? (
+            <>
+              <Icon name="Zap" size={14} color={theme.colors.accent} />
+              <Text
+                style={{
+                  color: theme.colors.foreground,
+                  fontSize: theme.fontSize?.sm ?? 12,
+                  fontWeight: "600",
+                }}
+              >
+                {t("popoverTitle")}
+              </Text>
+            </>
+          ) : null}
           {historyIndex >= 0 && history.length > 0 ? (
             <View
               style={{
