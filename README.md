@@ -6,8 +6,10 @@ A [Paseo](https://paseo.sh) plugin that adds a **Quick Prompts** pill above the 
 
 - **Composer Pill**: Adds a quick-reply pill above the agent composer.
 - **One-Click Send**: Queues the selected prompt to the active agent (`activeTurnBehavior: "queue"`) without interrupting a running turn.
-- **Fixed Continue Button**: Always includes a "继续" (Continue) action at the bottom of the popover.
-- **Customizable List**: Edit up to 8 prompts (newline or comma separated) in **Settings > Plugins > Quick Prompts**.
+- **Title & Content Separation**: Supports `Title | Content` (and `\n` for multi-line prompts) so long prompts stay clean in the menu.
+- **History Navigation (`@history`)**: Include `@history` in your list to show Up/Down buttons that cycle through previously sent prompts in the composer.
+- **Model Mode Switch**: Optionally switch back to the agent's last used model before sending.
+- **Auto-Save Settings**: Edit in **Settings > Plugins > Quick Prompts** with instant auto-save and multi-language support (`en`, `zh-CN`).
 
 ## Installation
 

@@ -2,7 +2,7 @@
   "id": "quick-prompts",
   "name": "Quick Prompts",
   "description": "Send customizable quick reply prompts from a composer pill",
-  "media": [],
+  "media": ["assets/screenshot-en.png"],
   "translations": {
     "zh-CN": {
       "name": "快捷回复",
